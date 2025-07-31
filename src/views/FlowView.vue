@@ -43,38 +43,7 @@ const nodes = ref<Node[]>([
     type: 'ship-action',
     position: { x: 550, y: 100 },
     data: {},
-  },
-  
-  // Original example nodes
-  {
-    id: 'input-node',
-    type: 'input',
-    position: { x: 50, y: 350 },
-    data: { label: 'Input Node' },
-  },
-  
-  {
-    id: 'default-node',
-    position: { x: 250, y: 350 },
-    data: { label: 'Default Node' },
-  },
-  
-  {
-    id: 'special-node',
-    type: 'special',
-    position: { x: 450, y: 350 },
-    data: {
-      label: 'Special Node',
-      hello: 'world',
-    },
-  },
-  
-  {
-    id: 'output-node',
-    type: 'output',
-    position: { x: 650, y: 350 },
-    data: { label: 'Output Node' },
-  },
+  }
 ])
 
 // Define the edges connecting the nodes
