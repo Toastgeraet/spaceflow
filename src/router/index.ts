@@ -1,8 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import FlowView from '../views/FlowView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [],
+  routes: [
+    {
+      path: '/',
+      name: 'flow',
+      component: FlowView
+    }
+  ],
 })
 
 export default router
