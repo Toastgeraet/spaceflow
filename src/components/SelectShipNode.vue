@@ -1,60 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, inject, watch, type Ref } from 'vue'
+import { ref, computed } from 'vue'
 import { Position, Handle } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
-import { getMyShips } from '../client/sdk.gen'
-import type { Ship } from '../client/types.gen'
-import type { Client } from '../client/client'
-
-interface Agent {
-  symbol: string
-  token: string
-  faction: string
-  credits: number
-  startingSystem: string
-}
+import { useShipsStore } from '../stores/ships'
 
 const props = defineProps<NodeProps>()
-
-const apiClient = inject<Client>('apiClient')
-const activeAgent = inject<Ref<Agent | null>>('activeAgent')
-const ships = ref<Ship[]>([])
-const isLoading = ref(false)
-
-const fetchShips = async () => {
-  if (!apiClient || !activeAgent?.value) {
-    ships.value = []
-    return
-  }
-
-  isLoading.value = true
-
-  try {
-    const response = await getMyShips({
-      client: apiClient
-    })
-    
-    if (response.data) {
-      ships.value = response.data.data || []
-    }
-  } catch (err) {
-    console.error('Failed to fetch ships:', err)
-    ships.value = []
-  } finally {
-    isLoading.value = false
-  }
-}
-
-// Watch for active agent changes and refetch ships automatically
-if (activeAgent) {
-  watch(activeAgent, async (newAgent) => {
-    if (newAgent && apiClient) {
-      await fetchShips()
-    } else {
-      ships.value = []
-    }
-  }, { immediate: true })
-}
+const shipsStore = useShipsStore()
 
 // Ship status options from API
 const statusOptions = [
@@ -63,25 +14,32 @@ const statusOptions = [
   { value: 'DOCKED', label: 'Docked' }
 ]
 
-// Ship role/type options from API (selected relevant ones)
-const typeOptions = [
-  { value: 'HARVESTER', label: 'Miner' },
+// Real ship role options from the SpaceTraders API ShipRole enum
+const roleOptions = [
+  { value: 'FABRICATOR', label: 'Fabricator' },
+  { value: 'HARVESTER', label: 'Harvester' },
   { value: 'HAULER', label: 'Hauler' },
-  { value: 'SURVEYOR', label: 'Probe' },
-  { value: 'FABRICATOR', label: 'Siphon' },
+  { value: 'INTERCEPTOR', label: 'Interceptor' },
+  { value: 'EXCAVATOR', label: 'Excavator' },
+  { value: 'TRANSPORT', label: 'Transport' },
+  { value: 'REPAIR', label: 'Repair' },
+  { value: 'SURVEYOR', label: 'Surveyor' },
+  { value: 'COMMAND', label: 'Command' },
+  { value: 'CARRIER', label: 'Carrier' },
+  { value: 'PATROL', label: 'Patrol' },
+  { value: 'SATELLITE', label: 'Satellite' },
   { value: 'EXPLORER', label: 'Explorer' },
-  { value: 'INTERCEPTOR', label: 'Fighter' },
-  { value: 'TRANSPORT', label: 'Transport' }
+  { value: 'REFINERY', label: 'Refinery' }
 ]
 
 const selectedStatus = ref('IN_ORBIT')
-const selectedType = ref('HARVESTER')
+const selectedRole = ref('FABRICATOR')
 
 // Find the first matching ship based on selected criteria
 const matchingShip = computed(() => {
-  return ships.value.find(ship => 
+  return shipsStore.ships.find(ship => 
     ship.nav.status === selectedStatus.value && 
-    ship.registration.role === selectedType.value
+    ship.registration.role === selectedRole.value
   )
 })
 </script>
@@ -100,7 +58,7 @@ const matchingShip = computed(() => {
       <div class="node-header">
         <h4>🚀 Select Ship</h4>
         <div class="ship-subtitle">
-          {{ isLoading ? 'Loading...' : (matchingShip ? matchingShip.registration.name : 'No match found') }}
+          {{ shipsStore.isLoading ? 'Loading...' : (matchingShip ? matchingShip.registration.name : 'No match found') }}
         </div>
       </div>
       
@@ -123,14 +81,14 @@ const matchingShip = computed(() => {
         </div>
 
         <div class="form-group">
-          <label for="type">Type:</label>
+          <label for="role">Role:</label>
           <select 
-            id="type" 
-            v-model="selectedType"
+            id="role" 
+            v-model="selectedRole"
             class="ship-select"
           >
             <option 
-              v-for="option in typeOptions" 
+              v-for="option in roleOptions" 
               :key="option.value" 
               :value="option.value"
             >
@@ -144,7 +102,7 @@ const matchingShip = computed(() => {
             {{ statusOptions.find(s => s.value === selectedStatus)?.label }}
           </span>
           <span class="type-badge">
-            {{ typeOptions.find(t => t.value === selectedType)?.label }}
+            {{ roleOptions.find(r => r.value === selectedRole)?.label }}
           </span>
         </div>
       </div>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, inject, watch, type Ref } from 'vue'
-import { getMyShips } from '../client/sdk.gen'
+import { getMyShips, orbitShip, dockShip, refuelShip } from '../client/sdk.gen'
 import type { Ship } from '../client/types.gen'
 import type { Client } from '../client/client'
+import { useShipsStore } from '../stores/ships'
 
 interface Agent {
   symbol: string
@@ -14,21 +15,19 @@ interface Agent {
 
 const apiClient = inject<Client>('apiClient')
 const activeAgent = inject<Ref<Agent | null>>('activeAgent')
+const shipsStore = useShipsStore()
 
-const ships = ref<Ship[]>([])
-const isExpanded = ref(false)
-const isLoading = ref(false)
-const error = ref('')
+const isExpanded = ref(true)
 
 const fetchShips = async () => {
   if (!apiClient || !activeAgent?.value) {
-    error.value = activeAgent?.value ? 'API client not available' : 'No active agent'
-    ships.value = []
+    shipsStore.setError(activeAgent?.value ? 'API client not available' : 'No active agent')
+    shipsStore.setShips([])
     return
   }
 
-  isLoading.value = true
-  error.value = ''
+  shipsStore.setLoading(true)
+  shipsStore.clearError()
 
   try {
     const response = await getMyShips({
@@ -36,14 +35,14 @@ const fetchShips = async () => {
     })
     
     if (response.data) {
-      ships.value = response.data.data || []
+      shipsStore.setShips(response.data.data || [])
     }
   } catch (err: any) {
-    error.value = 'Failed to load ships. Please check your connection.'
+    shipsStore.setError('Failed to load ships. Please check your connection.')
     console.error('Failed to fetch ships:', err)
-    ships.value = []
+    shipsStore.setShips([])
   } finally {
-    isLoading.value = false
+    shipsStore.setLoading(false)
   }
 }
 
@@ -53,7 +52,7 @@ if (activeAgent) {
     if (newAgent && apiClient) {
       await fetchShips()
     } else {
-      ships.value = []
+      shipsStore.setShips([])
     }
   }, { immediate: true })
 }
@@ -88,12 +87,88 @@ const getRoleLabel = (role: string) => {
     default: return role
   }
 }
+
+// Track loading states for individual ship actions
+const shipActionLoading = ref<Record<string, boolean>>({})
+
+// Quick action functions
+const executeOrbit = async (ship: Ship) => {
+  if (!apiClient || ship.nav.status !== 'DOCKED') return
+  
+  shipActionLoading.value[ship.symbol] = true
+  
+  try {
+    await orbitShip({
+      client: apiClient,
+      path: { shipSymbol: ship.symbol }
+    })
+    
+    // Update ship status in store
+    shipsStore.updateShipStatus(ship.symbol, 'IN_ORBIT')
+  } catch (err: any) {
+    console.error('Failed to orbit ship:', err)
+    shipsStore.setError('Failed to orbit ship')
+  } finally {
+    shipActionLoading.value[ship.symbol] = false
+  }
+}
+
+const executeDock = async (ship: Ship) => {
+  if (!apiClient || ship.nav.status !== 'IN_ORBIT') return
+  
+  shipActionLoading.value[ship.symbol] = true
+  
+  try {
+    await dockShip({
+      client: apiClient,
+      path: { shipSymbol: ship.symbol }
+    })
+    
+    // Update ship status in store
+    shipsStore.updateShipStatus(ship.symbol, 'DOCKED')
+  } catch (err: any) {
+    console.error('Failed to dock ship:', err)
+    shipsStore.setError('Failed to dock ship')
+  } finally {
+    shipActionLoading.value[ship.symbol] = false
+  }
+}
+
+const executeRefuel = async (ship: Ship) => {
+  if (!apiClient || ship.nav.status !== 'DOCKED' || !canRefuelAtLocation(ship)) return
+  
+  shipActionLoading.value[ship.symbol] = true
+  
+  try {
+    const response = await refuelShip({
+      client: apiClient,
+      path: { shipSymbol: ship.symbol }
+    })
+    
+    // Update ship fuel in store
+    if (response.data?.data?.fuel) {
+      shipsStore.updateShipFuel(ship.symbol, response.data.data.fuel)
+    }
+  } catch (err: any) {
+    console.error('Failed to refuel ship:', err)
+    shipsStore.setError('Failed to refuel ship')
+  } finally {
+    shipActionLoading.value[ship.symbol] = false
+  }
+}
+
+// Check if refueling is possible at current location
+const canRefuelAtLocation = (ship: Ship) => {
+  // In a real implementation, this would check if the waypoint has fuel station trait
+  // For now, assume all docked ships can refuel
+  return ship.nav.status === 'DOCKED'
+}
 </script>
 
 <template>
   <div class="ships-list">
     <div class="ships-header" @click="isExpanded = !isExpanded">
-      <h4>🚀 Fleet Overview ({{ ships.length }} ships)</h4>
+      <h4>🚀 Fleet Overview ({{ shipsStore.ships.length }} ships)</h4>
       <button class="toggle-btn" :class="{ expanded: isExpanded }">
         {{ isExpanded ? '▼' : '▶' }}
       </button>
@@ -109,10 +184,11 @@ const getRoleLabel = (role: string) => {
             <th>Location</th>
             <th>Fuel</th>
             <th>Cargo</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="ship in ships" :key="ship.symbol" class="ship-row">
+          <tr v-for="ship in shipsStore.ships" :key="ship.symbol" class="ship-row">
             <td class="ship-name">
               <div class="ship-info">
                 <strong>{{ ship.registration.name }}</strong>
@@ -147,6 +223,44 @@ const getRoleLabel = (role: string) => {
                 ></div>
                 <span class="resource-text">{{ ship.cargo.units }}/{{ ship.cargo.capacity }}</span>
               </div>
+            </td>
+            <td class="ship-actions">
+              <button                
+                @click="executeOrbit(ship)"
+                :disabled="ship.nav.status === 'IN_ORBIT' || shipActionLoading[ship.symbol]"
+                class="action-btn orbit-btn"
+                title="Move to orbit"
+              >
+                🚀
+              </button>
+              
+              <button                
+                @click="executeDock(ship)"
+                :disabled="ship.nav.status === 'DOCKED' || shipActionLoading[ship.symbol]"
+                class="action-btn dock-btn"
+                title="Dock at waypoint"
+              >
+                🏗️
+              </button>
+              
+              <!-- Refuel button - only show if docked and can refuel -->
+              <button
+                
+                @click="executeRefuel(ship)"
+                :disabled="shipActionLoading[ship.symbol] || ship.fuel.current >= ship.fuel.capacity || !canRefuelAtLocation(ship)"
+                class="action-btn refuel-btn"
+                title="Refuel ship"
+              >
+                ⛽
+              </button>
+              
+              <!-- Loading indicator -->
+              <span v-if="shipActionLoading[ship.symbol]" class="loading-spinner">⟳</span>
+              
+              <!-- Status indicator when in transit -->
+              <span v-if="ship.nav.status === 'IN_TRANSIT'" class="transit-indicator" title="Ship in transit">
+                ✈️
+              </span>
             </td>
           </tr>
         </tbody>
@@ -305,5 +419,85 @@ const getRoleLabel = (role: string) => {
   color: #374151;
   font-weight: 500;
   text-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
+}
+
+.ship-actions {
+  min-width: 80px;
+  text-align: left;
+}
+
+.action-btn {
+  background: none;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 1px;
+  cursor: pointer;
+  font-size: 10px;
+  transition: all 0.2s;
+  padding: 0;
+}
+
+.action-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.orbit-btn {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+.orbit-btn:hover:not(:disabled) {
+  background: #bfdbfe;
+  border-color: #60a5fa;
+}
+
+.dock-btn {
+  background: #fef3c7;
+  border-color: #fbbf24;
+  color: #92400e;
+}
+
+.dock-btn:hover:not(:disabled) {
+  background: #fde68a;
+  border-color: #f59e0b;
+}
+
+.refuel-btn {
+  background: #d1fae5;
+  border-color: #34d399;
+  color: #065f46;
+}
+
+.refuel-btn:hover:not(:disabled) {
+  background: #a7f3d0;
+  border-color: #10b981;
+}
+
+.loading-spinner {
+  font-size: 12px;
+  animation: spin 1s linear infinite;
+  color: #6b7280;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.transit-indicator {
+  font-size: 12px;
+  color: #6b7280;
 }
 </style>
