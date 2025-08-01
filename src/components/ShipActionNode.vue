@@ -4,6 +4,7 @@ import { Position, Handle, useVueFlow, useNodeConnections, useNodesData } from '
 import type { NodeProps } from '@vue-flow/core'
 import { navigateShip } from '../client/sdk.gen'
 import type { Client } from '../client/client'
+import { useShipsStore } from '../stores/ships'
 
 interface Agent {
   symbol: string
@@ -17,6 +18,7 @@ const props = defineProps<NodeProps>()
 
 const apiClient = inject<Client>('apiClient')
 const activeAgent = inject<Ref<Agent | null>>('activeAgent')
+const shipsStore = useShipsStore()
 
 // Use Vue Flow's built-in data management
 const { updateNodeData } = useVueFlow()
@@ -133,7 +135,24 @@ const executeNavigate = async () => {
         }
       })
       
-      if (response.data) {
+      if (response.data && response.data.data) {
+        // Find the existing ship in the store and update it with navigation data
+        const existingShip = shipsStore.ships.find(s => s.symbol === shipData.ship.symbol)
+        if (existingShip) {
+          // Update the ship with the new navigation data from the API response
+          const updatedShip = {
+            ...existingShip,
+            nav: response.data.data.nav,
+            fuel: response.data.data.fuel
+          }
+          
+          // Add events if they exist in the response
+          if (response.data.data.events) {
+            (updatedShip as any).events = response.data.data.events
+          }
+          
+          shipsStore.updateShip(updatedShip)
+        }
         results.push(`${shipData.ship.symbol} navigating to ${waypoint.symbol}`)
       }
     }
