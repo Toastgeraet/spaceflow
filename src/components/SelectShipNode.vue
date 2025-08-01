@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, inject, watch } from 'vue'
-import { Position, Handle } from '@vue-flow/core'
+import { ref, computed, watch } from 'vue'
+import { Position, Handle, useVueFlow } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { useShipsStore } from '../stores/ships'
 
 const props = defineProps<NodeProps>()
 const shipsStore = useShipsStore()
 
-// Inject the reactive data system
-const nodeData = inject<Record<string, any>>('nodeData')
+// Use Vue Flow's built-in data management
+const { updateNodeData } = useVueFlow()
 
 // Ship status options from API
 const statusOptions = [
@@ -46,31 +46,25 @@ const matchingShip = computed(() => {
   )
 })
 
-// Watch for changes and update the reactive node data
-if (nodeData) {
-  watch(matchingShip, (newShip) => {
-    if (props.id) {
-      nodeData[props.id] = {
-        type: 'ship',
-        ship: newShip,
-        status: selectedStatus.value,
-        role: selectedRole.value
-      }
-    }
-  }, { immediate: true })
-  
-  // Also watch for selection changes
-  watch([selectedStatus, selectedRole], () => {
-    if (props.id) {
-      nodeData[props.id] = {
-        type: 'ship',
-        ship: matchingShip.value,
-        status: selectedStatus.value,
-        role: selectedRole.value
-      }
-    }
+// Watch for changes and update the node data using Vue Flow
+watch(matchingShip, (newShip) => {
+  updateNodeData(props.id, {
+    type: 'ship',
+    ship: newShip,
+    status: selectedStatus.value,
+    role: selectedRole.value
   })
-}
+}, { immediate: true })
+
+// Also watch for selection changes
+watch([selectedStatus, selectedRole], () => {
+  updateNodeData(props.id, {
+    type: 'ship',
+    ship: matchingShip.value,
+    status: selectedStatus.value,
+    role: selectedRole.value
+  })
+})
 </script>
 
 <template>

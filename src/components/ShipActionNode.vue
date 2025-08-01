@@ -1,12 +1,32 @@
 <script setup lang="ts">
-import { ref, computed, inject, watch } from 'vue'
-import { Position, Handle } from '@vue-flow/core'
+import { ref, computed, inject, watch, type Ref } from 'vue'
+import { Position, Handle, useVueFlow, useNodeConnections, useNodesData } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
+import { navigateShip } from '../client/sdk.gen'
+import type { Client } from '../client/client'
+
+interface Agent {
+  symbol: string
+  token: string
+  faction: string
+  credits: number
+  startingSystem: string
+}
 
 const props = defineProps<NodeProps>()
 
-// Inject the reactive data system
-const getNodeInputData = inject<(nodeId: string) => any[]>('getNodeInputData')
+const apiClient = inject<Client>('apiClient')
+const activeAgent = inject<Ref<Agent | null>>('activeAgent')
+
+// Use Vue Flow's built-in data management
+const { updateNodeData } = useVueFlow()
+
+// Get connected node data using Vue Flow patterns
+const connections = useNodeConnections({
+  handleType: 'target',
+})
+
+const connectedNodesData = useNodesData(() => connections.value.map(conn => conn.source))
 
 // Ship actions available in the API
 const actionOptions = [
@@ -21,22 +41,35 @@ const actionOptions = [
 ]
 
 const selectedAction = ref('navigate')
+const isExecuting = ref(false)
+const executionResult = ref('')
 
-// Get connected ship data from input nodes
-const connectedShipData = computed(() => {
-  if (!getNodeInputData || !props.id) return null
-  
-  const inputData = getNodeInputData(props.id)
-  // Find the first ship data from connected nodes
-  return inputData.find(data => data?.type === 'ship') || null
+// Get connected ship and waypoint data using Vue Flow patterns
+const connectedShips = computed(() => {
+  return connectedNodesData.value
+    .filter(nodeData => nodeData?.data?.type === 'ship')
+    .map(nodeData => nodeData.data)
+})
+
+const connectedWaypoints = computed(() => {
+  return connectedNodesData.value
+    .filter(nodeData => nodeData?.data?.type === 'waypoint')
+    .map(nodeData => nodeData.data)
 })
 
 const connectedShip = computed(() => {
-  const shipData = connectedShipData.value
-  if (!shipData?.ship) {
+  if (connectedShips.value.length === 0) {
     return {
       callsign: 'No Ship Connected',
       name: 'Connect a Select Ship node'
+    }
+  }
+  
+  const shipData = connectedShips.value[0]
+  if (!shipData || !shipData.ship) {
+    return {
+      callsign: 'No Ship Found',
+      name: 'No matching ship available'
     }
   }
   
@@ -46,9 +79,81 @@ const connectedShip = computed(() => {
   }
 })
 
-const executeAction = () => {
-  console.log(`Executing ${selectedAction.value} on ship ${connectedShip.value.callsign}`)
-  // In real implementation, this would trigger the API call
+const executeAction = async () => {
+  if (selectedAction.value === 'navigate') {
+    await executeNavigate()
+  } else {
+    console.log(`Action ${selectedAction.value} not yet implemented`)
+    executionResult.value = 'Action not yet implemented'
+  }
+}
+
+const executeNavigate = async () => {
+  if (!apiClient || !activeAgent?.value) {
+    executionResult.value = 'No API client or agent available'
+    return
+  }
+
+  if (connectedShips.value.length === 0) {
+    executionResult.value = 'No ships connected'
+    return
+  }
+
+  if (connectedWaypoints.value.length === 0) {
+    executionResult.value = 'No waypoint connected'
+    return
+  }
+
+  isExecuting.value = true
+  executionResult.value = 'Executing...'
+
+  try {
+    const results = []
+    
+    // Execute navigate for all connected ships
+    for (const shipData of connectedShips.value) {
+      if (!shipData || !shipData.ship) {
+        console.warn('Skipping ship with no data')
+        continue
+      }
+      
+      const waypoint = connectedWaypoints.value[0] // Use first connected waypoint
+      if (!waypoint || !waypoint.symbol) {
+        console.warn('Skipping waypoint with no symbol')
+        continue
+      }
+      
+      const response = await navigateShip({
+        client: apiClient,
+        path: {
+          shipSymbol: shipData.ship.symbol
+        },
+        body: {
+          waypointSymbol: waypoint.symbol
+        }
+      })
+      
+      if (response.data) {
+        results.push(`${shipData.ship.symbol} navigating to ${waypoint.symbol}`)
+      }
+    }
+    
+    executionResult.value = results.join(', ') || 'Navigation commands sent'
+    
+    // Update node data with execution result
+    updateNodeData(props.id, {
+      type: 'action_result',
+      action: selectedAction.value,
+      result: executionResult.value,
+      timestamp: new Date().toISOString()
+    })
+    
+  } catch (error: any) {
+    console.error('Navigation failed:', error)
+    executionResult.value = `Navigation failed: ${error.message || 'Unknown error'}`
+  } finally {
+    isExecuting.value = false
+  }
 }
 </script>
 
@@ -91,9 +196,14 @@ const executeAction = () => {
         <button 
           @click="executeAction"
           class="execute-btn"
+          :disabled="isExecuting"
         >
-          Execute
+          {{ isExecuting ? 'Executing...' : 'Execute' }}
         </button>
+
+        <div v-if="executionResult" class="execution-result">
+          {{ executionResult }}
+        </div>
       </div>
     </div>
 
@@ -215,6 +325,30 @@ const executeAction = () => {
 
 .execute-btn:active {
   transform: translateY(0);
+}
+
+.execute-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.execute-btn:disabled:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: none;
+}
+
+.execution-result {
+  font-size: 11px;
+  color: #fecaca;
+  background: rgba(0, 0, 0, 0.2);
+  padding: 6px 8px;
+  border-radius: 4px;
+  border-left: 3px solid #34d399;
+  font-family: 'Courier New', monospace;
+  line-height: 1.3;
+  word-break: break-word;
 }
 
 /* Handle Styles */

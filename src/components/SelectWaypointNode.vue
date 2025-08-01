@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, inject, watch, type Ref } from 'vue'
-import { Position, Handle } from '@vue-flow/core'
+import { Position, Handle, useVueFlow, useNodeConnections, useNodesData } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { getSystemWaypoints } from '../client/sdk.gen'
 import type { Waypoint, WaypointTraitSymbol } from '../client/types.gen'
@@ -18,6 +18,16 @@ const props = defineProps<NodeProps>()
 
 const apiClient = inject<Client>('apiClient')
 const activeAgent = inject<Ref<Agent | null>>('activeAgent')
+
+// Use Vue Flow's built-in data management
+const { updateNodeData } = useVueFlow()
+
+// Get connected node data using Vue Flow patterns
+const connections = useNodeConnections({
+  handleType: 'target',
+})
+
+const connectedNodeData = useNodesData(() => connections.value[0]?.source)
 
 // Real waypoint traits from the SpaceTraders API
 const traitOptions = [
@@ -38,16 +48,9 @@ const waypoints = ref<Waypoint[]>([])
 const isLoading = ref(false)
 const error = ref('')
 
-// Inject the reactive data system
-const getNodeInputData = inject<(nodeId: string) => any[]>('getNodeInputData')
-
-// Get connected ship data from input nodes
+// Get connected ship data using Vue Flow patterns
 const connectedShipData = computed(() => {
-  if (!getNodeInputData || !props.id) return null
-  
-  const inputData = getNodeInputData(props.id)
-  // Find the first ship data from connected nodes
-  return inputData.find(data => data?.type === 'ship') || null
+  return connectedNodeData.value?.data || null
 })
 
 // Get the system symbol from the connected ship
@@ -62,6 +65,13 @@ const connectedShipSystem = computed(() => {
   const systemSymbol = waypointSymbol.split('-').slice(0, 2).join('-')
   return systemSymbol
 })
+
+// Calculate distance between two waypoints (assuming same system)
+const calculateDistance = (waypoint1: { x: number; y: number }, waypoint2: { x: number; y: number }): number => {
+  const dx = waypoint2.x - waypoint1.x
+  const dy = waypoint2.y - waypoint1.y
+  return Math.round(Math.sqrt(dx * dx + dy * dy))
+}
 
 const fetchWaypoints = async () => {
   if (!apiClient || !activeAgent?.value || !connectedShipSystem.value) {
@@ -116,15 +126,52 @@ watch(connectedShipSystem, () => {
   fetchWaypoints()
 }, { immediate: true })
 
-// Find the closest waypoint with the selected trait
+// Find the closest waypoint with the selected trait and calculate distance
 const matchingWaypoint = computed(() => {
-  if (waypoints.value.length === 0) return null
+  if (waypoints.value.length === 0 || !connectedShipData.value?.ship) return null
   
-  // For now, just return the first waypoint (distance calculation would need ship position)
-  return {
-    symbol: waypoints.value[0].symbol,
-    distance: 'Unknown' // Would calculate from ship position in real implementation
+  const ship = connectedShipData.value.ship
+  const shipPosition = { x: ship.nav.route.origin.x, y: ship.nav.route.origin.y }
+  
+  // Find the closest waypoint by calculating distance to each one
+  let closestWaypoint = waypoints.value[0]
+  let closestDistance = calculateDistance(shipPosition, { x: closestWaypoint.x, y: closestWaypoint.y })
+  
+  for (const waypoint of waypoints.value) {
+    const distance = calculateDistance(shipPosition, { x: waypoint.x, y: waypoint.y })
+    if (distance < closestDistance) {
+      closestDistance = distance
+      closestWaypoint = waypoint
+    }
   }
+  
+  return {
+    waypoint: closestWaypoint,
+    symbol: closestWaypoint.symbol,
+    distance: `${closestDistance} SU`
+  }
+})
+
+// Watch for changes and update the node data using Vue Flow
+watch(matchingWaypoint, (newWaypoint) => {
+  updateNodeData(props.id, {
+    type: 'waypoint',
+    waypoint: newWaypoint?.waypoint || null,
+    symbol: newWaypoint?.symbol || null,
+    trait: selectedTrait.value,
+    distance: newWaypoint?.distance || null
+  })
+}, { immediate: true })
+
+// Also watch for trait changes
+watch(selectedTrait, () => {
+  updateNodeData(props.id, {
+    type: 'waypoint',
+    waypoint: matchingWaypoint.value?.waypoint || null,
+    symbol: matchingWaypoint.value?.symbol || null,
+    trait: selectedTrait.value,
+    distance: matchingWaypoint.value?.distance || null
+  })
 })
 </script>
 

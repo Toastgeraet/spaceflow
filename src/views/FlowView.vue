@@ -144,7 +144,7 @@ const onEdgesChange = (changes: any[]) => {
     </div>
     
     <div class="vue-flow-wrapper">
-      <VueFlow :nodes="nodes" :edges="edges" @connect="onConnect" @edges-change="onEdgesChange">
+      <VueFlow :nodes="nodes" :edges="edges" @connect="onConnect" @edges-change="onEdgesChange" edgesUpdatable>
         <!-- Custom node slots -->
         <template #node-special="specialNodeProps">
           <SpecialNode v-bind="specialNodeProps" />
