@@ -1,39 +1,64 @@
-# vue-spacetraders-ui
+# SpaceTraders Visual Fleet Manager
 
-This template should help get you started developing with Vue 3 in Vite.
+A powerful visual interface for managing your SpaceTraders fleet with drag-and-drop automation workflows.
 
-## Recommended IDE Setup
+![SpaceTraders UI Screenshot](current_state.png)
 
-[VSCode](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+## What is this?
 
-## Type Support for `.vue` Imports in TS
+SpaceTraders Visual Fleet Manager is an intuitive web application that transforms the complex SpaceTraders API into a user-friendly visual experience. Instead of writing code or making manual API calls, you can manage your entire space trading empire through an elegant graphical interface.
 
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
+## Key Features
 
-## Customize configuration
+### 🚀 **Fleet Overview & Quick Actions**
+- View all your ships at a glance with real-time status updates
+- One-click actions: Orbit, Dock, and Refuel ships instantly
+- Live fuel and cargo indicators with visual progress bars
+- Filter ships by role, status, and location
 
-See [Vite Configuration Reference](https://vite.dev/config/).
+### 📊 **Visual Workflow Builder**
+- Drag-and-drop automation using Vue Flow technology
+- Connect nodes to create complex trading workflows
+- Real-time data flow between connected components
+- Professional node-based interface for automation design
 
-## Project Setup
+### 🛸 **Smart Ship Management**
+- Select ships by role (Harvester, Hauler, Explorer, etc.)
+- Automatic ship matching based on status and capabilities
+- Real-time ship data synchronization across all views
 
-```sh
-npm install
-```
+### 🗺️ **Intelligent Waypoint Selection**
+- Find waypoints by traits (Marketplace, Shipyard, Mining stations)
+- Context-aware system integration using your ship's location
+- Live API integration with the SpaceTraders universe
 
-### Compile and Hot-Reload for Development
+### ⚡ **Reactive Automation Nodes**
+- **Trigger Node**: Start your automation workflows
+- **Select Ship Node**: Choose ships by role and status
+- **Select Waypoint Node**: Find destinations by traits
+- **Ship Action Node**: Execute commands (Navigate, Extract, Trade)
 
-```sh
-npm run dev
-```
+## How It Works
 
-### Type-Check, Compile and Minify for Production
+1. **Login** with your SpaceTraders agent token
+2. **View your fleet** in the expandable fleet overview
+3. **Take quick actions** with one-click orbit, dock, and refuel buttons
+4. **Build workflows** by connecting nodes in the visual flow editor
+5. **Automate your empire** with reactive data flow between components
 
-```sh
-npm run build
-```
+## Perfect For
 
-### Lint with [ESLint](https://eslint.org/)
+- **New Players**: Visual interface eliminates the learning curve of API calls
+- **Experienced Traders**: Rapid fleet management and automation tools
+- **Automation Enthusiasts**: Node-based workflow creation with real-time data
+- **Multi-Ship Operations**: Manage entire fleets from a single interface
 
-```sh
-npm run lint
-```
+## The SpaceTraders Advantage
+
+This tool leverages the full power of the SpaceTraders API while providing an intuitive visual layer. Whether you're managing a single mining ship or orchestrating a complex trading network across multiple systems, the Visual Fleet Manager makes it simple, fast, and enjoyable.
+
+Ready to revolutionize your space trading experience? Deploy this tool and take command of your stellar empire with the power of visual automation.
+
+---
+
+*Built with Vue 3, TypeScript, and Vue Flow for the SpaceTraders community*
