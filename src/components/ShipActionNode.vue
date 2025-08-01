@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, inject, watch } from 'vue'
 import { Position, Handle } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 
 const props = defineProps<NodeProps>()
+
+// Inject the reactive data system
+const getNodeInputData = inject<(nodeId: string) => any[]>('getNodeInputData')
 
 // Ship actions available in the API
 const actionOptions = [
@@ -19,12 +22,27 @@ const actionOptions = [
 
 const selectedAction = ref('navigate')
 
-// Mock connected ship data - in real implementation this would come from connected node
+// Get connected ship data from input nodes
+const connectedShipData = computed(() => {
+  if (!getNodeInputData || !props.id) return null
+  
+  const inputData = getNodeInputData(props.id)
+  // Find the first ship data from connected nodes
+  return inputData.find(data => data?.type === 'ship') || null
+})
+
 const connectedShip = computed(() => {
-  // This would be populated by analyzing connected input node data
+  const shipData = connectedShipData.value
+  if (!shipData?.ship) {
+    return {
+      callsign: 'No Ship Connected',
+      name: 'Connect a Select Ship node'
+    }
+  }
+  
   return {
-    callsign: 'SHIP-123',
-    name: 'Explorer Alpha'
+    callsign: shipData.ship.symbol,
+    name: shipData.ship.registration.name
   }
 })
 

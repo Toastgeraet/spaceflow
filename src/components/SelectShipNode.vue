@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, inject, watch } from 'vue'
 import { Position, Handle } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
 import { useShipsStore } from '../stores/ships'
 
 const props = defineProps<NodeProps>()
 const shipsStore = useShipsStore()
+
+// Inject the reactive data system
+const nodeData = inject<Record<string, any>>('nodeData')
 
 // Ship status options from API
 const statusOptions = [
@@ -42,6 +45,32 @@ const matchingShip = computed(() => {
     ship.registration.role === selectedRole.value
   )
 })
+
+// Watch for changes and update the reactive node data
+if (nodeData) {
+  watch(matchingShip, (newShip) => {
+    if (props.id) {
+      nodeData[props.id] = {
+        type: 'ship',
+        ship: newShip,
+        status: selectedStatus.value,
+        role: selectedRole.value
+      }
+    }
+  }, { immediate: true })
+  
+  // Also watch for selection changes
+  watch([selectedStatus, selectedRole], () => {
+    if (props.id) {
+      nodeData[props.id] = {
+        type: 'ship',
+        ship: matchingShip.value,
+        status: selectedStatus.value,
+        role: selectedRole.value
+      }
+    }
+  })
+}
 </script>
 
 <template>

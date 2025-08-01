@@ -38,10 +38,29 @@ const waypoints = ref<Waypoint[]>([])
 const isLoading = ref(false)
 const error = ref('')
 
-// Mock connected ship system - in real implementation this would come from connected SelectShip node
+// Inject the reactive data system
+const getNodeInputData = inject<(nodeId: string) => any[]>('getNodeInputData')
+
+// Get connected ship data from input nodes
+const connectedShipData = computed(() => {
+  if (!getNodeInputData || !props.id) return null
+  
+  const inputData = getNodeInputData(props.id)
+  // Find the first ship data from connected nodes
+  return inputData.find(data => data?.type === 'ship') || null
+})
+
+// Get the system symbol from the connected ship
 const connectedShipSystem = computed(() => {
-  // This would be populated by analyzing connected input node data
-  return 'X1-DF55' // Mock system symbol
+  const shipData = connectedShipData.value
+  if (!shipData?.ship) {
+    return null // No system available without ship connection
+  }
+  
+  // Extract system symbol from ship's waypoint symbol (format: X1-ABC-123A -> X1-ABC)
+  const waypointSymbol = shipData.ship.nav.waypointSymbol
+  const systemSymbol = waypointSymbol.split('-').slice(0, 2).join('-')
+  return systemSymbol
 })
 
 const fetchWaypoints = async () => {
@@ -91,6 +110,11 @@ if (activeAgent) {
     }
   })
 }
+
+// Watch for connected ship system changes and refetch waypoints
+watch(connectedShipSystem, () => {
+  fetchWaypoints()
+}, { immediate: true })
 
 // Find the closest waypoint with the selected trait
 const matchingWaypoint = computed(() => {

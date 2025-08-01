@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, reactive, watch, provide } from 'vue'
 import type { Node, Edge, Connection } from '@vue-flow/core'  
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import SpecialNode from '../components/SpecialNode.vue'
@@ -9,7 +9,25 @@ import ShipActionNode from '../components/ShipActionNode.vue'
 import TriggerNode from '../components/TriggerNode.vue'
 import SelectWaypointNode from '../components/SelectWaypointNode.vue'
 
-const { addEdges } = useVueFlow()
+const { addEdges, removeEdges } = useVueFlow()
+
+// Reactive data store for each node
+const nodeData = reactive<Record<string, any>>({})
+
+// Connection tracking - maps target nodes to their source nodes
+const nodeConnections = reactive<Record<string, string[]>>({})
+
+// Provide the reactive data system to child nodes
+provide('nodeData', nodeData)
+provide('nodeConnections', nodeConnections)
+
+// Function to get input data for a target node
+const getNodeInputData = (nodeId: string) => {
+  const sourceNodeIds = nodeConnections[nodeId] || []
+  return sourceNodeIds.map(sourceId => nodeData[sourceId]).filter(Boolean)
+}
+
+provide('getNodeInputData', getNodeInputData)
 
 // Define the nodes for the comprehensive SpaceTraders flow
 const nodes = ref<Node[]>([
@@ -64,32 +82,56 @@ const edges = ref<Edge[]>([
     source: 'select-waypoint',
     target: 'ship-action',
   },
-  
-  // Example flow
-  {
-    id: 'input->default',
-    source: 'input-node',
-    target: 'default-node',
-  },
-  {
-    id: 'default->special',
-    source: 'default-node',
-    target: 'special-node',
-    animated: true,
-  },
-  {
-    id: 'special->output',
-    type: 'special',
-    source: 'special-node',
-    target: 'output-node',
-    data: {
-      hello: 'edge data',
-    }
-  },
 ])
 
+// Initialize existing edge connections
+const initializeConnections = () => {
+  edges.value.forEach(edge => {
+    if (!nodeConnections[edge.target]) {
+      nodeConnections[edge.target] = []
+    }
+    if (!nodeConnections[edge.target].includes(edge.source)) {
+      nodeConnections[edge.target].push(edge.source)
+    }
+  })
+}
+
+// Initialize connections after edges are defined
+initializeConnections()
+
 const onConnect = (connection: Connection) => {
+  // Add the edge
   addEdges(connection)
+  
+  // Track the connection for data flow
+  if (connection.target && connection.source) {
+    if (!nodeConnections[connection.target]) {
+      nodeConnections[connection.target] = []
+    }
+    if (!nodeConnections[connection.target].includes(connection.source)) {
+      nodeConnections[connection.target].push(connection.source)
+    }
+  }
+}
+
+// Handle edge removal
+const onEdgesChange = (changes: any[]) => {
+  changes.forEach(change => {
+    if (change.type === 'remove') {
+      const edge = edges.value.find(e => e.id === change.id)
+      if (edge) {
+        // Remove the connection tracking
+        if (nodeConnections[edge.target]) {
+          nodeConnections[edge.target] = nodeConnections[edge.target].filter(
+            sourceId => sourceId !== edge.source
+          )
+          if (nodeConnections[edge.target].length === 0) {
+            delete nodeConnections[edge.target]
+          }
+        }
+      }
+    }
+  })
 }
 
 </script>
@@ -102,7 +144,7 @@ const onConnect = (connection: Connection) => {
     </div>
     
     <div class="vue-flow-wrapper">
-      <VueFlow :nodes="nodes" :edges="edges" @connect="onConnect">
+      <VueFlow :nodes="nodes" :edges="edges" @connect="onConnect" @edges-change="onEdgesChange">
         <!-- Custom node slots -->
         <template #node-special="specialNodeProps">
           <SpecialNode v-bind="specialNodeProps" />
